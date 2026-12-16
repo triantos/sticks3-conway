@@ -545,6 +545,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "esp-println"
+version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7fe9d09d5ad0733bef29d8731dda74085bfa003f6c81ece077d2aa5db9128aa3"
+dependencies = [
+ "document-features",
+ "esp-metadata-generated 0.7.0",
+ "esp-sync",
+ "log",
+ "portable-atomic",
+]
+
+[[package]]
 name = "esp-riscv-rt"
 version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1496,6 +1509,7 @@ version = "0.1.0"
 dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
+ "esp-println",
  "minifb",
  "static_cell",
 ]

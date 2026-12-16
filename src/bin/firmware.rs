@@ -7,6 +7,7 @@ use esp_hal::{
     spi::master::{self as spi, Spi},
     time::{Instant, Rate},
 };
+use esp_println::println;
 use static_cell::StaticCell;
 use sticks3_conway::{H, Life, W};
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -27,29 +28,68 @@ fn power_display(bus: &mut I2c<'_, Blocking>) -> Result<(), i2c::Error> {
 
 struct Display<'a> {
     spi: Spi<'a, Blocking>,
+    cs: Output<'a>,
     dc: Output<'a>,
 }
 impl Display<'_> {
     fn command(&mut self, cmd: u8, data: &[u8]) {
+        self.cs.set_low();
         self.dc.set_low();
         self.spi.write(&[cmd]).unwrap();
         self.dc.set_high();
         if !data.is_empty() {
             self.spi.write(data).unwrap()
         }
+        self.cs.set_high();
     }
     fn init(&mut self) {
+        self.command(0x01, &[]); // Software reset
+        delay_ms(150);
+        // ST7789 panel settings from M5GFX Panel_ST7789.hpp.
+        self.command(0xb7, &[0x35]); // Gate control
+        self.command(0xbb, &[0x28]); // VCOM
+        self.command(0xc0, &[0x0c]); // LCM control
+        self.command(0xc2, &[1, 0xff]);
+        self.command(0xc3, &[0x10]);
+        self.command(0xc4, &[0x20]);
+        self.command(0xd0, &[0xa4, 0xa1]); // Power control
+        self.command(0xb0, &[0, 0xc0]); // RAM control
         self.command(0x11, &[]); // Sleep out
-        delay_ms(120);
+        delay_ms(130);
+        self.command(0x38, &[]); // Idle off
+        self.command(0x13, &[]); // Normal mode
         self.command(0x3a, &[0x55]); // RGB565
         self.command(0x36, &[0x60]); // landscape
         self.command(0x21, &[]); // inversion on
+        self.command(0x29, &[]);
+        delay_ms(100);
+    }
+    fn begin_frame(&mut self) {
         self.command(0x2a, &[0, 40, 1, 23]); // X = 40..279
         self.command(0x2b, &[0, 52, 0, 186]); // Y = 52..186
-        self.command(0x29, &[]);
+        self.cs.set_low();
+        self.dc.set_low();
+        self.spi.write(&[0x2c]).unwrap();
+        self.dc.set_high();
+    }
+    fn test_pattern(&mut self) {
+        self.begin_frame();
+        let mut line = [0; W * 3 * 2];
+        for (bar, color) in line
+            .chunks_exact_mut(120)
+            .zip([0xf800u16, 0x07e0, 0x001f, 0xffff])
+        {
+            for pixel in bar.chunks_exact_mut(2) {
+                pixel.copy_from_slice(&color.to_be_bytes());
+            }
+        }
+        for _ in 0..H * 3 {
+            self.spi.write(&line).unwrap();
+        }
+        self.cs.set_high();
     }
     fn draw(&mut self, life: &Life) {
-        self.command(0x2c, &[]);
+        self.begin_frame();
         let mut line = [0; W * 3 * 2];
         let mut colors = life.colors();
         for _ in 0..H {
@@ -64,6 +104,7 @@ impl Display<'_> {
                 self.spi.write(&line).unwrap();
             }
         }
+        self.cs.set_high();
     }
 }
 
@@ -99,18 +140,22 @@ fn main() -> ! {
         .unwrap()
         .with_sda(p.GPIO47)
         .with_scl(p.GPIO48);
-    while power_display(&mut i2c).is_err() {
-        delay_ms(100);
+    println!("StickS3 Conway boot");
+    delay_ms(200);
+    while let Err(e) = power_display(&mut i2c) {
+        println!("LCD power error {e:?}");
+        delay_ms(500);
     }
     let output = OutputConfig::default();
     let mut light = Output::new(p.GPIO38, Level::Low, output);
     let mut reset = Output::new(p.GPIO21, Level::Low, output);
-    let _cs = Output::new(p.GPIO41, Level::Low, output);
+
     let mut screen = Display {
+        cs: Output::new(p.GPIO41, Level::High, output),
         dc: Output::new(p.GPIO45, Level::High, output),
         spi: Spi::new(
-            p.SPI2,
-            spi::Config::default().with_frequency(Rate::from_mhz(40)),
+            p.SPI3,
+            spi::Config::default().with_frequency(Rate::from_mhz(20)),
         )
         .unwrap()
         .with_sck(p.GPIO40)
@@ -120,6 +165,10 @@ fn main() -> ! {
     reset.set_high();
     delay_ms(120);
     screen.init();
+    screen.test_pattern();
+    light.set_high();
+    println!("LCD test pattern sent");
+    delay_ms(1800);
     let pull = InputConfig::default().with_pull(Pull::Up);
     let key1 = Input::new(p.GPIO11, pull);
     let key2 = Input::new(p.GPIO12, pull);
@@ -129,10 +178,19 @@ fn main() -> ! {
     let life = WORLD.init_with(|| Life::new(start.duration_since_epoch().as_micros() as u32));
     life.randomize();
     screen.draw(life);
-    light.set_high();
+    let mut report = 0;
     let mut next = 50;
     loop {
         let now = start.elapsed().as_millis();
+        if now >= report {
+            println!(
+                "Life gen={} alive={} paused={}",
+                life.generation,
+                life.population(),
+                life.paused
+            );
+            report = now + 2000;
+        }
         let mut dirty = false;
         if let Some(hold) = a.poll(key1.is_low(), now) {
             if hold {
@@ -165,7 +223,8 @@ fn main() -> ! {
     }
 }
 #[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    println!("Panic {info}");
     loop {
         core::hint::spin_loop()
     }

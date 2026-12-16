@@ -9,6 +9,7 @@ default-run = "simulator"
 minifb = "0.28"
 
 [target.'cfg(target_arch = "xtensa")'.dependencies]
+esp-println = { version = "0.19", default-features = false, features = ["esp32s3", "jtag-serial"] }
 static_cell = "2"
 esp-hal = { version = "1.3", features = ["esp32s3"] }
 esp-bootloader-esp-idf = { version = "0.7", features = ["esp32s3"] }
