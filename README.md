@@ -25,7 +25,9 @@ and Clippy. Desktop builds don't require the ESP toolchain.
 | Toggle automatic reseeding | A | Always enabled |
 | Quit | Esc | |
 
-Release after at least 550 ms for a hold. Arrow keys pause the simulator.
+KEY1 changes the palette once at 550 ms, while still held. Releasing it
+afterward leaves the pause state unchanged. KEY2 acts on release, with the
+same 550 ms threshold. Arrow keys pause the simulator.
 Rewind restores up to 24 generations including colors. A new seed clears
 history. Try Glider, Acorn, R-pentomino, Diehard and Pulsar. A repeating
 world with period 1–8 is replaced after about five seconds of repetition

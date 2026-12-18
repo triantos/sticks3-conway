@@ -1,5 +1,7 @@
 #![no_std]
 
+pub mod button;
+
 pub const WIDTH: usize = 240;
 pub const HEIGHT: usize = 135;
 const CELL: usize = 6;

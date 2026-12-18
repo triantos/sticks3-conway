@@ -11,6 +11,7 @@ use esp_hal::{
 };
 use esp_println::println;
 use static_cell::StaticCell;
+use sticks3_conway::button::{Button, Press};
 use sticks3_conway::{HEIGHT, Life, WIDTH};
 esp_bootloader_esp_idf::esp_app_desc!();
 static WORLD: StaticCell<Life> = StaticCell::new();
@@ -68,7 +69,9 @@ impl Display<'_> {
     }
     fn begin_frame(&mut self) {
         self.command(0x2a, &[0, 40, 1, 23]); // X = 40..279
-        self.command(0x2b, &[0, 52, 0, 186]); // Y = 52..186
+        // MX | MV mirrors the 135-pixel axis. The ST7789 has 240 columns
+        // with asymmetric margins (52 and 53), so start at 240 - 52 - 135.
+        self.command(0x2b, &[0, 53, 0, 187]); // Y = 53..187 inclusive
         self.cs.set_low();
         self.dc.set_low();
         self.spi.write(&[0x2c]).unwrap();
@@ -105,30 +108,6 @@ impl Display<'_> {
             }
         });
         self.cs.set_high();
-    }
-}
-
-// Debounce on release. Report false for a tap, true for a hold.
-#[derive(Default)]
-struct Button {
-    down: Option<u64>,
-    released: Option<u64>,
-}
-impl Button {
-    fn poll(&mut self, low: bool, now: u64) -> Option<bool> {
-        if low {
-            self.down.get_or_insert(now);
-            self.released = None;
-        } else if let Some(start) = self.down {
-            let end = *self.released.get_or_insert(now);
-            if now - end >= 25 {
-                self.down = None;
-                if end - start >= 25 {
-                    return Some(end - start >= 550);
-                }
-            }
-        }
-        None
     }
 }
 
@@ -193,8 +172,8 @@ fn main() -> ! {
                 );
             });
     }
-    let mut a = Button::default();
-    let mut b = Button::default();
+    let mut a = Button::on_threshold();
+    let mut b = Button::on_release();
     let start = Instant::now();
     let life = WORLD.init_with(|| Life::new(start.duration_since_epoch().as_micros() as u32));
     life.randomize();
@@ -213,20 +192,20 @@ fn main() -> ! {
             report = now + 2000;
         }
         let mut dirty = false;
-        if let Some(hold) = a.poll(key1.is_low(), now) {
-            if hold {
+        if let Some(press) = a.poll(key1.is_low(), now) {
+            if press == Press::Hold {
                 life.next_palette()
             } else {
                 life.paused = !life.paused
             }
             dirty = true;
         }
-        if let Some(hold) = b.poll(key2.is_low(), now) {
-            match (life.paused, hold) {
-                (true, true) => life.rewind(),
-                (true, false) => life.step(),
-                (false, true) => life.next_pattern(),
-                (false, false) => life.next_speed(),
+        if let Some(press) = b.poll(key2.is_low(), now) {
+            match (life.paused, press) {
+                (true, Press::Hold) => life.rewind(),
+                (true, Press::Tap) => life.step(),
+                (false, Press::Hold) => life.next_pattern(),
+                (false, Press::Tap) => life.next_speed(),
             }
             dirty = true;
         }
