@@ -212,7 +212,7 @@ impl Life {
         emit(&row, TOP);
         let mut colors = self.colors();
         for _ in 0..H {
-            for cell in row.chunks_exact_mut(CELL) {
+            for cell in row.as_chunks_mut::<CELL>().0 {
                 cell.fill(colors.next().unwrap());
             }
             emit(&row, CELL);

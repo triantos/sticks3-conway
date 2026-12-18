@@ -41,8 +41,48 @@ The Makefile loads ~/export-esp.sh for the build. It produces
 The first build targets the [StickS3 K150](https://docs.m5stack.com/en/core/StickS3).
 LCD setup follows the M5GFX [board specification](https://github.com/m5stack/M5GFX/blob/master/extras/board_spec/boards/m5sticks3.json)
 and [M5PM1 power sequence](https://github.com/m5stack/M5GFX/blob/master/src/board_detect/m5/pmic_ops.hpp).
-Firmware updates currently require USB. Motion controls and persistent settings
-are future work.
+Motion controls and persistent settings are future work.
+
+## Wi-Fi updates
+
+### First installation over USB
+
+The earlier single-application layout cannot receive wireless updates.
+Install the Wi-Fi build once via USB using the included 8 MB partition table.
+This **replaces the bootloader, partition table and factory application and
+clears OTA boot selection**. Back up anything you need before changing layouts.
+Check the serial port with `espflash list-ports` and substitute it below.
+
+```sh
+make firmware
+espflash flash --chip esp32s3 --flash-size 8mb --port /dev/cu.usbmodem1101 \
+  --before usb-reset --after watchdog-reset --partition-table partitions.csv \
+  --target-app-partition factory --erase-parts otadata \
+  target/xtensa-esp32s3-none-elf/release/firmware
+```
+
+### Subsequent updates
+
+1. On the Mac run `make ota-image` **before leaving your normal network**.
+   This builds and validates the application with espflash and Python 3.
+2. Hold KEY1 and KEY2 through the startup color bars while tapping power
+   once to reset. Release both when prompted. Normal startup leaves Wi-Fi off.
+3. Join **StickS3-Conway** using the temporary password on the screen.
+   Stay connected even though the network has no Internet. If the Mac saved
+   an earlier password, forget that network and join again.
+4. Run `make upload` from the same directory. This sends the already-built
+   image to 192.168.4.1 on TCP port 4242. Keep the device powered.
+5. Compare all 16 hexadecimal characters on the Mac and the StickS3.
+   Press KEY1 only if they match. KEY2 cancels. The device restarts after
+   installation, cancellation, a failed transfer or a five-minute timeout.
+   Rejoin your usual Wi-Fi.
+
+The updater writes the inactive OTA slot, reads it back and checks the
+appended SHA-256 digest before offering activation. The displayed fingerprint
+is the first eight bytes of that digest. Only install a build you trust.
+This workflow does not verify publisher signatures. The default bootloader
+does not automatically roll back a crashing image. Use the USB installation
+above for recovery. Keep the same partition layout for wireless updates.
 
 ## License
 

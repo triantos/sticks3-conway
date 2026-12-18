@@ -1,5 +1,7 @@
 #![no_std]
 #![no_main]
+#[path = "firmware/update.rs"]
+mod update;
 use esp_hal::{
     Blocking,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
@@ -76,10 +78,12 @@ impl Display<'_> {
         self.begin_frame();
         let mut line = [0; WIDTH * 2];
         for (bar, color) in line
-            .chunks_exact_mut(120)
+            .as_chunks_mut::<120>()
+            .0
+            .iter_mut()
             .zip([0xf800u16, 0x07e0, 0x001f, 0xffff])
         {
-            for pixel in bar.chunks_exact_mut(2) {
+            for pixel in bar.as_chunks_mut::<2>().0 {
                 pixel.copy_from_slice(&color.to_be_bytes());
             }
         }
@@ -92,7 +96,7 @@ impl Display<'_> {
         self.begin_frame();
         let mut line = [0; WIDTH * 2];
         life.render(|row, copies| {
-            for (pixel, &c) in line.chunks_exact_mut(2).zip(row) {
+            for (pixel, &c) in line.as_chunks_mut::<2>().0.iter_mut().zip(row) {
                 let rgb = (((c >> 8) & 0xf800) | ((c >> 5) & 0x7e0) | ((c >> 3) & 31)) as u16;
                 pixel.copy_from_slice(&rgb.to_be_bytes());
             }
@@ -168,6 +172,27 @@ fn main() -> ! {
     let pull = InputConfig::default().with_pull(Pull::Up);
     let key1 = Input::new(p.GPIO11, pull);
     let key2 = Input::new(p.GPIO12, pull);
+    // Sample only at boot, so gameplay cannot accidentally turn on Wi-Fi.
+    if key1.is_low() && key2.is_low() {
+        screen.message(["WI-FI UPDATE", "Release both keys", "", "", "", ""]);
+        while key1.is_low() || key2.is_low() {
+            delay_ms(20);
+        }
+        let source = esp_hal::rng::TrngSource::new(p.RNG, p.ADC1);
+        let mut entropy = [0; 20];
+        esp_hal::rng::Trng::try_new().unwrap().read(&mut entropy);
+        drop(source);
+        esp_alloc::heap_allocator!(size: 96 * 1024);
+        let timer = esp_hal::timer::timg::TimerGroup::new(p.TIMG0);
+        esp_rtos::start(timer.timer0);
+        static EXEC: StaticCell<esp_rtos::embassy::Executor> = StaticCell::new();
+        EXEC.init(esp_rtos::embassy::Executor::new())
+            .run(|spawner| {
+                spawner.spawn(
+                    update::run(spawner, screen, key1, key2, p.WIFI, p.FLASH, entropy).unwrap(),
+                );
+            });
+    }
     let mut a = Button::default();
     let mut b = Button::default();
     let start = Instant::now();
