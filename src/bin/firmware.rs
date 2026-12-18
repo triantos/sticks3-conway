@@ -9,7 +9,7 @@ use esp_hal::{
 };
 use esp_println::println;
 use static_cell::StaticCell;
-use sticks3_conway::{H, Life, W};
+use sticks3_conway::{HEIGHT, Life, WIDTH};
 esp_bootloader_esp_idf::esp_app_desc!();
 static WORLD: StaticCell<Life> = StaticCell::new();
 
@@ -74,7 +74,7 @@ impl Display<'_> {
     }
     fn test_pattern(&mut self) {
         self.begin_frame();
-        let mut line = [0; W * 3 * 2];
+        let mut line = [0; WIDTH * 2];
         for (bar, color) in line
             .chunks_exact_mut(120)
             .zip([0xf800u16, 0x07e0, 0x001f, 0xffff])
@@ -83,27 +83,23 @@ impl Display<'_> {
                 pixel.copy_from_slice(&color.to_be_bytes());
             }
         }
-        for _ in 0..H * 3 {
+        for _ in 0..HEIGHT {
             self.spi.write(&line).unwrap();
         }
         self.cs.set_high();
     }
     fn draw(&mut self, life: &Life) {
         self.begin_frame();
-        let mut line = [0; W * 3 * 2];
-        let mut colors = life.colors();
-        for _ in 0..H {
-            for cell in line.chunks_exact_mut(6) {
-                let c = colors.next().unwrap();
+        let mut line = [0; WIDTH * 2];
+        life.render(|row, copies| {
+            for (pixel, &c) in line.chunks_exact_mut(2).zip(row) {
                 let rgb = (((c >> 8) & 0xf800) | ((c >> 5) & 0x7e0) | ((c >> 3) & 31)) as u16;
-                for pixel in cell.chunks_exact_mut(2) {
-                    pixel.copy_from_slice(&rgb.to_be_bytes());
-                }
+                pixel.copy_from_slice(&rgb.to_be_bytes());
             }
-            for _ in 0..3 {
+            for _ in 0..copies {
                 self.spi.write(&line).unwrap();
             }
-        }
+        });
         self.cs.set_high();
     }
 }

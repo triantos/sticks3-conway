@@ -1,7 +1,12 @@
 #![no_std]
 
-pub const W: usize = 80;
-pub const H: usize = 45;
+pub const WIDTH: usize = 240;
+pub const HEIGHT: usize = 135;
+const CELL: usize = 6;
+pub const W: usize = WIDTH / CELL;
+pub const H: usize = HEIGHT / CELL;
+const TOP: usize = (HEIGHT - H * CELL) / 2;
+const BOTTOM: usize = HEIGHT - H * CELL - TOP;
 const N: usize = W * H;
 const HISTORY: usize = 24;
 const SPEEDS: [u32; 5] = [1, 5, 10, 20, 30];
@@ -201,6 +206,21 @@ impl Life {
             0
         };
     }
+    /// Emit a screen-width RGB row and its vertical repeat count.
+    pub fn render(&self, mut emit: impl FnMut(&[u32; WIDTH], usize)) {
+        let mut row = [0; WIDTH];
+        emit(&row, TOP);
+        let mut colors = self.colors();
+        for _ in 0..H {
+            for cell in row.chunks_exact_mut(CELL) {
+                cell.fill(colors.next().unwrap());
+            }
+            emit(&row, CELL);
+        }
+        row.fill(0);
+        emit(&row, BOTTOM);
+    }
+
     pub fn colors(&self) -> impl Iterator<Item = u32> + '_ {
         let p = COLORS[self.palette];
         self.cells.iter().map(move |&c| match c {
@@ -220,6 +240,25 @@ impl Life {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn full_frame_has_six_pixel_squares_and_black_margins() {
+        let mut life = Life::new(1);
+        life.cells[0] = 1;
+        life.cells[N - 1] = 1;
+        let mut y = 0;
+        life.render(|row, copies| {
+            for _ in 0..copies {
+                for (x, &color) in row.iter().enumerate() {
+                    let lit =
+                        (x < 6 && (1..7).contains(&y)) || (x >= 234 && (127..133).contains(&y));
+                    assert_eq!(color != 0, lit, "pixel ({x}, {y})");
+                }
+                y += 1;
+            }
+        });
+        assert_eq!(y, 135);
+    }
+
     use super::*;
     #[test]
     fn block_survives_age_saturation() {

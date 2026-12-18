@@ -1,9 +1,11 @@
 # StickS3 Conway
 
 Conway’s Game of Life for the M5Stack StickS3 and a native desktop simulator.
-Both use the same Rust engine and palettes. The 80 × 45 grid wraps at every
-edge and starts at 20 generations per second. Each cell occupies 3 × 3 LCD
-pixels. Trails fade over six generations and never count as live neighbors.
+Both use the same Rust engine and palettes. The 40 × 22 grid wraps at every
+edge and starts at 20 generations per second. Each cell occupies 6 × 6 LCD
+pixels. The 240 × 135 display has one black row above the grid and two below.
+The simulator shows the same frame at 4× scale.
+Trails fade over six generations and never count as live neighbors.
 
 ## Run on a Mac
 
@@ -39,7 +41,7 @@ The Makefile loads ~/export-esp.sh for the build. It produces
 The first build targets the [StickS3 K150](https://docs.m5stack.com/en/core/StickS3).
 LCD setup follows the M5GFX [board specification](https://github.com/m5stack/M5GFX/blob/master/extras/board_spec/boards/m5sticks3.json)
 and [M5PM1 power sequence](https://github.com/m5stack/M5GFX/blob/master/src/board_detect/m5/pmic_ops.hpp).
-Hardware validation is pending. Motion controls and persistent settings
+Firmware updates currently require USB. Motion controls and persistent settings
 are future work.
 
 ## License

@@ -1,6 +1,6 @@
-use minifb::{Key, KeyRepeat, Window, WindowOptions};
+use minifb::{Key, KeyRepeat, Scale, Window, WindowOptions};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use sticks3_conway::{H, Life, W};
+use sticks3_conway::{HEIGHT, Life, WIDTH};
 
 fn main() -> Result<(), minifb::Error> {
     let seed = SystemTime::now()
@@ -9,13 +9,15 @@ fn main() -> Result<(), minifb::Error> {
         .subsec_nanos();
     let mut life = Life::new(seed);
     life.randomize();
-    const SIZE: usize = 12;
-    let mut frame = vec![0; W * H * SIZE * SIZE];
+    let mut frame = vec![0; WIDTH * HEIGHT];
     let mut window = Window::new(
         "StickS3 Conway",
-        W * SIZE,
-        H * SIZE,
-        WindowOptions::default(),
+        WIDTH,
+        HEIGHT,
+        WindowOptions {
+            scale: Scale::X4,
+            ..WindowOptions::default()
+        },
     )?;
     window.set_target_fps(60);
     let mut next = Instant::now();
@@ -50,13 +52,12 @@ fn main() -> Result<(), minifb::Error> {
                 next = now + delay;
             }
         }
-        for (i, color) in life.colors().enumerate() {
-            let start = (i / W * SIZE * W + i % W) * SIZE;
-            for row in 0..SIZE {
-                let offset = start + row * W * SIZE;
-                frame[offset..offset + SIZE].fill(color);
+        let mut lines = frame.chunks_exact_mut(WIDTH);
+        life.render(|row, copies| {
+            for line in lines.by_ref().take(copies) {
+                line.copy_from_slice(row);
             }
-        }
+        });
         window.set_title(&format!(
             "Conway   ·   {}   ·   {}   ·   Gen {}   ·   {} alive   ·   {}   ·   Auto {}",
             life.pattern(),
@@ -70,7 +71,7 @@ fn main() -> Result<(), minifb::Error> {
             },
             if life.auto { "on" } else { "off" }
         ));
-        window.update_with_buffer(&frame, W * SIZE, H * SIZE)?;
+        window.update_with_buffer(&frame, WIDTH, HEIGHT)?;
     }
     Ok(())
 }
